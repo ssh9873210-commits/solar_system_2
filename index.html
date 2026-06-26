@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>태양계 수박게임 : 우주 병합</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Matter.js 물리 엔진 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <!-- Google Fonts & FontAwesome Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+KR:wght@300;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at center, #0d0d21 0%, #050510 100%);
+            touch-action: none; /* 모바일 드래그 시 브라우저 스크롤 방지 */
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        /* 우주 느낌의 빛나는 텍스트 */
+        .neon-text {
+            text-shadow: 0 0 8px rgba(147, 51, 234, 0.6), 0 0 20px rgba(147, 51, 234, 0.4);
+        }
+        /* 모달 오버레이 */
+        .modal-bg {
+            background-color: rgba(5, 5, 15, 0.85);
+            backdrop-filter: blur(8px);
+        }
+        /* 스크롤바 커스텀 */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(147, 51, 234, 0.5);
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="overflow-hidden w-screen text-white" style="height: 100vh; height: 100dvh;">
+
+    <!-- 앱 전체 화면 래퍼 (축소/확대 타겟) -->
+    <div id="app-container" class="w-full h-full flex flex-col items-center justify-between py-2 sm:py-4 transition-transform duration-300 origin-top">
+        
+        <!-- 상단 헤더 & 점수판 -->
+        <header class="w-full max-w-md px-4 flex justify-between items-center z-10">
+            <div>
+                <h1 class="text-xl font-black font-orbitron tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-500 to-yellow-500">
+                    COSMIC MERGE
+                </h1>
+                <p class="text-xs text-gray-400">태양계 수박게임</p>
+            </div>
+            <div class="flex gap-2">
+                <button id="zoom-btn" class="w-10 h-10 bg-slate-800/80 border border-slate-700 rounded-full flex items-center justify-center text-purple-400 hover:bg-slate-700 transition" title="화면 축소/확대">
+                    <i class="fas fa-search-minus"></i>
+                </button>
+                <button id="sound-btn" class="w-10 h-10 bg-slate-800/80 border border-slate-700 rounded-full flex items-center justify-center text-purple-400 hover:bg-slate-700 transition">
+                    <i class="fas fa-volume-up"></i>
+                </button>
+                <button id="guide-btn" class="w-10 h-10 bg-slate-800/80 border border-slate-700 rounded-full flex items-center justify-center text-purple-400 hover:bg-slate-700 transition">
+                    <i class="fas fa-info-circle"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- 실시간 점수 대시보드 -->
+        <div class="w-full max-w-md px-4 flex justify-between items-end my-2 z-10">
+            <div class="bg-slate-900/60 border border-slate-800 rounded-2xl px-4 py-2 flex-1 mr-3 flex flex-col justify-center">
+                <span class="text-xs text-purple-300 font-bold uppercase tracking-widest">Score</span>
+                <span id="score" class="text-2xl font-black font-orbitron text-yellow-400">0</span>
+            </div>
+            <div class="bg-slate-900/60 border border-slate-800 rounded-2xl px-4 py-2 flex-1 mr-3 flex flex-col justify-center">
+                <span class="text-xs text-blue-300 font-bold uppercase tracking-widest">Best</span>
+                <span id="high-score" class="text-2xl font-black font-orbitron text-blue-400">0</span>
+            </div>
+            <div class="bg-slate-900/60 border border-slate-800 rounded-2xl px-3 py-1 flex items-center gap-2">
+                <div class="flex flex-col">
+                    <span class="text-[10px] text-gray-400 font-bold uppercase">Next</span>
+                    <span id="next-name" class="text-xs font-bold text-gray-200">지구</span>
+                </div>
+                <div class="w-10 h-10 flex items-center justify-center bg-slate-950/80 rounded-xl border border-slate-800">
+                    <canvas id="next-canvas" width="36" height="36" class="w-9 h-9"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 게임 플레이 캔버스 컨테이너 -->
+        <main class="relative flex-1 w-full max-w-md flex items-center justify-center px-4 my-2">
+            <div id="game-container" class="relative w-full aspect-[2/3] max-h-[75vh] max-h-[75dvh] bg-slate-950/70 border-2 border-slate-800 rounded-3xl overflow-hidden shadow-2xl shadow-purple-950/20">
+                <canvas id="game-canvas" class="absolute top-0 left-0 w-full h-full cursor-pointer"></canvas>
+                
+                <!-- 조작 가이드 -->
+                <div id="tap-guide" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/40 pointer-events-none transition-opacity duration-500">
+                    <div class="text-center p-6 bg-slate-900/90 border border-slate-800 rounded-2xl max-w-xs shadow-xl">
+                        <i class="fas fa-hand-pointer text-3xl text-purple-400 animate-bounce mb-3"></i>
+                        <p class="font-bold text-sm">드래그하여 조준하고,</p>
+                        <p class="font-bold text-sm mt-1">손을 떼서 행성을 떨어뜨리세요!</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <footer class="w-full max-w-md text-center py-2 z-10 text-xs text-gray-500">
+            최종 진화지인 <span class="text-yellow-400 font-bold">태양 ☀️</span>을 향해 천체를 융합해 보세요!
+        </footer>
+        
+    </div> <!-- // 앱 전체 화면 래퍼 끝 -->
+
+    <!-- 1. 시작 화면 & 실시간 명예의 전당 -->
+    <div id="start-modal" class="fixed inset-0 z-50 modal-bg flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-purple-900 rounded-3xl w-full max-w-md p-5 flex flex-col gap-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div class="text-center relative">
+                <button id="btn-admin-login" class="absolute top-0 right-0 text-[10px] text-gray-500 hover:text-purple-400 transition p-2"><i class="fas fa-lock"></i></button>
+                <h2 class="text-3xl font-black font-orbitron text-purple-400 tracking-wider">COSMIC MERGE</h2>
+                <p class="text-xs text-gray-400 mt-1">중력과 천체 크기를 활용한 우주 융합 게임</p>
+            </div>
+
+            <!-- 천체 도감 -->
+            <div>
+                <div class="grid grid-cols-4 gap-1.5 text-[10px] text-center" id="hierarchy-grid">
+                    <!-- JS로 채워짐 -->
+                </div>
+            </div>
+
+            <!-- 실시간 명예의 전당 -->
+            <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 flex flex-col">
+                <div class="flex justify-between items-center mb-2 px-1">
+                    <h3 class="text-xs font-bold uppercase tracking-widest text-yellow-400"><i class="fas fa-trophy mr-1"></i> 명예의 전당</h3>
+                    <span id="conn-status" class="text-[10px] text-gray-500 font-bold">연결 대기 중...</span>
+                </div>
+                <!-- 랭킹 리스트 컨테이너 -->
+                <div class="overflow-y-auto h-36 custom-scrollbar pr-1" id="leaderboard-container">
+                    <div class="text-center text-xs text-gray-500 py-6" id="leaderboard-loading">
+                        데이터를 불러오는 중입니다...
+                    </div>
+                </div>
+            </div>
+
+            <button id="play-btn" class="w-full py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black rounded-xl tracking-widest text-lg shadow-lg active:scale-95 transition">
+                탐사 시작하기 <i class="fas fa-rocket ml-1"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. 게임오버 모달 (점수 등록 폼) -->
+    <div id="gameover-modal" class="fixed inset-0 z-50 modal-bg flex items-center justify-center p-6 hidden">
+        <div class="bg-slate-900 border-2 border-red-900 rounded-3xl w-full max-w-sm p-6 flex flex-col items-center gap-5">
+            <div class="w-16 h-16 bg-red-950/50 border border-red-800 rounded-full flex items-center justify-center text-red-500 text-3xl">
+                <i class="fas fa-skull-crossbones"></i>
+            </div>
+            <div class="text-center">
+                <h2 class="text-2xl font-black font-orbitron text-red-500">MISSION FAILED</h2>
+                <p class="text-xs text-gray-400 mt-1">우주 공간에 천체가 포화되어 붕괴되었습니다.</p>
+            </div>
+            
+            <div class="w-full bg-slate-950/60 p-4 rounded-2xl text-center space-y-1">
+                <span class="text-xs text-gray-400 block font-bold uppercase tracking-widest">Final Score</span>
+                <span id="final-score" class="text-4xl font-black font-orbitron text-yellow-400">0</span>
+            </div>
+
+            <!-- 점수 등록 섹션 -->
+            <div id="rank-registration-section" class="w-full bg-slate-950/40 border border-slate-800 rounded-2xl p-4 mb-2">
+                <label class="block text-xs font-bold text-purple-300 mb-2 uppercase tracking-wide">명예의 전당 등록</label>
+                <div class="flex gap-2">
+                    <input type="text" id="input-nickname" maxlength="8" placeholder="닉네임 (최대 8자)" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 font-bold">
+                    <button id="btn-submit-score" class="bg-purple-600 hover:bg-purple-500 px-4 py-2 rounded-xl text-sm font-bold transition whitespace-nowrap active:scale-95">
+                        등록
+                    </button>
+                </div>
+                <p id="nickname-error" class="text-red-400 text-xs mt-1 h-3"></p>
+            </div>
+
+            <div class="flex gap-2 w-full">
+                <button id="restart-btn" class="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl tracking-wider active:scale-95 transition text-sm">
+                    다시 하기
+                </button>
+                <button id="btn-back-to-home" class="flex-1 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl tracking-wider active:scale-95 transition text-sm">
+                    메인으로
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 기타 알림 모달 -->
+    <div id="modal-alert" class="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[60] hidden">
+        <div class="bg-slate-800 p-6 rounded-xl shadow-2xl max-w-xs w-full border border-slate-600 text-center">
+            <p id="alert-message" class="text-white mb-6 text-sm whitespace-pre-wrap leading-relaxed"></p>
+            <button id="btn-alert-ok" class="bg-purple-600 hover:bg-purple-500 text-white font-bold py-2 px-6 rounded-lg transition w-full">확인</button>
+        </div>
+    </div>
+
+    <!-- 관리자 로그인 모달 -->
+    <div id="modal-admin" class="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50 hidden backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700 p-6 rounded-xl shadow-2xl max-w-sm w-full">
+            <h2 class="text-xl font-bold text-white mb-2">관리자 권한</h2>
+            <p class="text-xs text-gray-400 mb-4">비밀번호를 입력하세요.</p>
+            <input type="password" id="input-admin-pw" class="w-full bg-slate-950 text-white border border-slate-700 rounded-lg px-4 py-2 mb-4 focus:outline-none focus:border-purple-500">
+            <div class="flex gap-2">
+                <button id="btn-admin-cancel" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-2 rounded-lg transition text-sm">취소</button>
+                <button id="btn-admin-confirm" class="flex-1 bg-purple-600 hover:bg-purple-500 text-white py-2 rounded-lg transition text-sm font-bold">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 확인 모달 -->
+    <div id="modal-confirm" class="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[70] hidden">
+        <div class="bg-slate-900 border border-slate-700 p-6 rounded-xl shadow-2xl max-w-xs w-full text-center">
+            <p id="confirm-message" class="text-white mb-6 text-sm whitespace-pre-wrap"></p>
+            <div class="flex gap-2">
+                <button id="btn-confirm-cancel" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 px-4 rounded-lg transition text-sm">취소</button>
+                <button id="btn-confirm-ok" class="flex-1 bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded-lg transition text-sm">삭제</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+// ==========================================
+// ⚠️ 구글 앱스 스크립트 웹앱 주소
+// 수박게임 전용 시트의 새 웹앱 주소를 넣으세요.
+// ==========================================
+const GOOGLE_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzRGDsK9-9jf5kHJaIocmeKplXK3v3qVgcyiQ6_xBA4dg0-nU1LD1TN5SvwTnyw1XZWoA/exec"; 
+
+// ==========================================
+// 0. 화면 축소/확대 (ZOOM) 컨트롤
+// ==========================================
+let isZoomedOut = false;
+document.getElementById('zoom-btn').addEventListener('click', () => {
+    isZoomedOut = !isZoomedOut;
+    const appContainer = document.getElementById('app-container');
+    const zoomBtn = document.getElementById('zoom-btn');
+    
+    if (isZoomedOut) {
+        // 앱 전체 화면을 85%로 축소하여 모바일 주소창에 하단이 가려지는 것을 방지
+        appContainer.style.transform = "scale(0.85)";
+        zoomBtn.innerHTML = '<i class="fas fa-search-plus"></i>';
+    } else {
+        // 원상 복구
+        appContainer.style.transform = "scale(1)";
+        zoomBtn.innerHTML = '<i class="fas fa-search-minus"></i>';
+    }
+});
+
+// ==========================================
+// 1. SOUND SYSTEM
+// ==========================================
+class CosmicAudio {
+    constructor() {
+        this.ctx = null;
+        this.isMuted = localStorage.getItem('cosmic_mute') === 'true';
+        this.updateBtnUI();
+    }
+    init() {
+        if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    playDrop() {
+        if (this.isMuted) return;
+        this.init();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(120, this.ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+        osc.start(); osc.stop(this.ctx.currentTime + 0.15);
+    }
+    playMerge(tier) {
+        if (this.isMuted) return;
+        this.init();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.type = 'sine';
+        const startFreq = 220 + (tier * 40);
+        const endFreq = startFreq * 1.5;
+        osc.frequency.setValueAtTime(startFreq, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(endFreq, this.ctx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.25);
+        osc.start(); osc.stop(this.ctx.currentTime + 0.25);
+    }
+    playGameOver() {
+        if (this.isMuted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(200, now);
+        osc.frequency.linearRampToValueAtTime(80, now + 0.8);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.8);
+        osc.start(); osc.stop(now + 0.8);
+    }
+    toggle() {
+        this.isMuted = !this.isMuted;
+        localStorage.setItem('cosmic_mute', this.isMuted);
+        this.updateBtnUI();
+    }
+    updateBtnUI() {
+        const soundBtn = document.getElementById('sound-btn');
+        if (this.isMuted) {
+            soundBtn.innerHTML = '<i class="fas fa-volume-mute text-red-400"></i>';
+            soundBtn.classList.add('border-red-950/50');
+        } else {
+            soundBtn.innerHTML = '<i class="fas fa-volume-up"></i>';
+            soundBtn.classList.remove('border-red-950/50');
+        }
+    }
+}
+const audio = new CosmicAudio();
+document.getElementById('sound-btn').addEventListener('click', () => audio.toggle());
+
+// ==========================================
+// 2. PLANET DATA & HIERARCHY
+// ==========================================
+const PLANET_TIERS = [
+    { name: "세레스", desc: "왜소행성", radius: 11, color: "#878a8a", coreColor: "#565858", score: 4, stroke: "#a6aaaa" },
+    { name: "명왕성", desc: "얼음왜성", radius: 16, color: "#a5b8c4", coreColor: "#8398a6", score: 8, stroke: "#dbeaf5" },
+    { name: "수성", desc: "돌행성", radius: 22, color: "#545e6b", coreColor: "#39414c", score: 16, stroke: "#808d9e" },
+    { name: "화성", desc: "붉은 사막", radius: 29, color: "#db593d", coreColor: "#9c3823", score: 32, stroke: "#ff8c73" },
+    { name: "금성", desc: "황산 구름", radius: 37, color: "#e39d3b", coreColor: "#a36c20", score: 64, stroke: "#ffe39f" },
+    { name: "지구", desc: "우리의 고향", radius: 46, color: "#1c6da8", coreColor: "#114770", score: 128, stroke: "#5eb8ff" },
+    { name: "해왕성", desc: "푸른 거인", radius: 56, color: "#254c8c", coreColor: "#142d59", score: 256, stroke: "#66a1ff" },
+    { name: "천왕성", desc: "기울어진 얼음", radius: 67, color: "#74bcc2", coreColor: "#4f8c91", score: 512, stroke: "#b5f0f5" },
+    { name: "토성", desc: "아름다운 고리", radius: 79, color: "#e2bf7d", coreColor: "#9e8350", score: 1024, stroke: "#ffebc4", ring: true },
+    { name: "목성", desc: "대적점 가스", radius: 92, color: "#ca8954", coreColor: "#875730", score: 2048, stroke: "#ffd9ba" },
+    { name: "태양", desc: "핵융합 항성", radius: 108, color: "#e84315", coreColor: "#fbc02d", score: 4096, stroke: "#ffee55", glow: true }
+];
+
+const hierarchyGrid = document.getElementById('hierarchy-grid');
+PLANET_TIERS.forEach((tier, index) => {
+    const card = document.createElement('div');
+    card.className = "bg-slate-950/80 p-1.5 border border-slate-800 rounded-xl flex flex-col items-center justify-center";
+    const minicanvas = document.createElement('canvas');
+    minicanvas.width = 24; minicanvas.height = 24;
+    const miniCtx = minicanvas.getContext('2d');
+    miniCtx.save(); miniCtx.translate(12, 12);
+    drawPlanetVisual(miniCtx, 0, 0, 9, tier, 0);
+    miniCtx.restore();
+    card.appendChild(minicanvas);
+    card.innerHTML += `<div class="font-bold text-white tracking-tighter truncate w-full mt-1 text-[9px]">${tier.name}</div>`;
+    hierarchyGrid.appendChild(card);
+});
+
+// ==========================================
+// 3. UI HELPERS & GOOGLE SHEET RANKING
+// ==========================================
+function showAlert(msg) {
+    document.getElementById('alert-message').textContent = msg;
+    document.getElementById('modal-alert').classList.remove('hidden');
+}
+document.getElementById('btn-alert-ok').addEventListener('click', () => {
+    document.getElementById('modal-alert').classList.add('hidden');
+});
+
+let confirmCallback = null;
+function showConfirm(msg, callback) {
+    document.getElementById('confirm-message').textContent = msg;
+    document.getElementById('modal-confirm').classList.remove('hidden');
+    confirmCallback = callback;
+}
+document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
+    document.getElementById('modal-confirm').classList.add('hidden');
+    confirmCallback = null;
+});
+document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+    document.getElementById('modal-confirm').classList.add('hidden');
+    if (confirmCallback) confirmCallback();
+});
+
+function escapeHTML(str) {
+    return str.replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag]));
+}
+
+let leaderboardData = [];
+let isAdminMode = false;
+const ADMIN_PASSWORD = "0834"; 
+const BAD_WORDS_REGEX = /(시발|씨발|개새끼|지랄|병신|좆|창녀|애미|애비|니기미|fuck|shit|bitch)/i;
+
+async function startDatabaseSync() {
+    if (!GOOGLE_WEB_APP_URL || GOOGLE_WEB_APP_URL.trim() === "") {
+        document.getElementById('conn-status').textContent = "연결 오류";
+        document.getElementById('conn-status').className = "text-red-400 font-bold text-[10px]";
+        const loader = document.getElementById('leaderboard-loading');
+        if (loader) loader.textContent = "구글 웹앱 URL이 설정되지 않았습니다.";
+        return;
+    }
+    document.getElementById('conn-status').textContent = "실시간 서버 연결 중...";
+    await fetchLeaderboard();
+    setInterval(fetchLeaderboard, 15000);
+}
+
+async function fetchLeaderboard() {
+    if (!GOOGLE_WEB_APP_URL || GOOGLE_WEB_APP_URL.trim() === "") return;
+    try {
+        const response = await fetch(GOOGLE_WEB_APP_URL + "?action=get&t=" + new Date().getTime(), { method: 'GET', redirect: 'follow' });
+        if (!response.ok) throw new Error('Response Error');
+        const rawText = await response.text();
+        let data;
+        try { data = JSON.parse(rawText); } 
+        catch (e) { throw new Error('권한 에러'); }
+        
+        leaderboardData = data.sort((a, b) => b.score - a.score).slice(0, 20);
+        
+        const loader = document.getElementById('leaderboard-loading');
+        if (loader) loader.classList.add('hidden');
+        document.getElementById('conn-status').textContent = "동기화 완료";
+        document.getElementById('conn-status').className = "text-emerald-400 font-bold text-[10px]";
+        renderLeaderboard();
+    } catch (error) {
+        document.getElementById('conn-status').textContent = "연결 실패";
+        document.getElementById('conn-status').className = "text-red-400 font-bold text-[10px]";
+        const loader = document.getElementById('leaderboard-loading');
+        if (loader && leaderboardData.length === 0) loader.textContent = "서버 데이터를 불러오는데 실패했습니다.";
+    }
+}
+
+function renderLeaderboard() {
+    const container = document.getElementById('leaderboard-container');
+    if (!container) return;
+    if (leaderboardData.length === 0) {
+        if (!document.getElementById('leaderboard-loading')?.classList.contains('hidden')) return;
+        container.innerHTML = `<div class="text-center text-xs text-gray-500 py-6">첫 번째 우주 개척자가 되어보세요!</div>`;
+        return;
+    }
+    
+    let html = '<div class="space-y-1">';
+    leaderboardData.forEach((item, index) => {
+        let rankStyle = "text-gray-400 font-bold w-6 text-center";
+        let bgStyle = "bg-slate-800/50";
+        if (index === 0) { rankStyle = "text-yellow-400 font-black text-base w-6 text-center"; bgStyle = "bg-yellow-900/30 border border-yellow-700/50"; }
+        else if (index === 1) { rankStyle = "text-slate-300 font-bold text-sm w-6 text-center"; bgStyle = "bg-slate-700/50"; }
+        else if (index === 2) { rankStyle = "text-amber-600 font-bold text-sm w-6 text-center"; bgStyle = "bg-amber-900/20"; }
+
+        const isAdminUI = isAdminMode ? `<button data-id="${item.id}" class="btn-delete-rank ml-2 px-2 py-1 bg-red-900/50 text-red-400 hover:text-white hover:bg-red-600 rounded text-[10px] transition">삭제</button>` : '';
+
+        html += `
+            <div class="flex items-center justify-between p-2 rounded-lg ${bgStyle} transition text-xs">
+                <div class="flex items-center gap-2">
+                    <span class="${rankStyle}">${index + 1}</span>
+                    <span class="text-white font-medium truncate max-w-[120px]">${escapeHTML(item.nickname)}</span>
+                    ${isAdminUI}
+                </div>
+                <span class="font-orbitron text-purple-400 font-bold tracking-wider">${item.score.toLocaleString()} pts</span>
+            </div>
+        `;
+    });
+    html += '</div>';
+    container.innerHTML = html;
+
+    if (isAdminMode) {
+        document.querySelectorAll('.btn-delete-rank').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const id = e.target.getAttribute('data-id');
+                showConfirm('기록을 서버에서 완전히 삭제하시겠습니까?', async () => {
+                    if (!GOOGLE_WEB_APP_URL || GOOGLE_WEB_APP_URL.trim() === "") return;
+                    try {
+                        const response = await fetch(GOOGLE_WEB_APP_URL, {
+                            method: 'POST',
+                            redirect: 'follow',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ action: 'delete', id: id })
+                        });
+                        if (!response.ok) throw new Error("Delete failed");
+                        showAlert("기록이 삭제되었습니다.");
+                        await fetchLeaderboard();
+                    } catch (err) {
+                        showAlert("통신 오류로 삭제에 실패했습니다.");
+                    }
+                });
+            });
+        });
+    }
+}
+
+document.getElementById('btn-submit-score').addEventListener('click', async () => {
+    const nicknameInput = document.getElementById('input-nickname').value.trim();
+    const errorEl = document.getElementById('nickname-error');
+    if (errorEl) errorEl.textContent = '';
+
+    if (nicknameInput.length < 2) { if (errorEl) errorEl.textContent = '닉네임은 최소 2자 이상 입력해주세요.'; return; }
+    if (BAD_WORDS_REGEX.test(nicknameInput)) { if (errorEl) errorEl.textContent = '부적절한 단어가 포함되어 있습니다.'; return; }
+    
+    const isDuplicate = leaderboardData.some(item => item.nickname.toLowerCase() === nicknameInput.toLowerCase());
+    if (isDuplicate) { if (errorEl) errorEl.textContent = '이미 랭킹에 존재하는 닉네임입니다.'; return; }
+
+    const btn = document.getElementById('btn-submit-score');
+    btn.disabled = true; btn.textContent = '등록 중...';
+
+    const newEntry = {
+        id: "cosmic_" + Date.now().toString() + Math.floor(Math.random()*1000),
+        nickname: nicknameInput, score: score, timestamp: new Date().toISOString()
+    };
+
+    try {
+        if (!GOOGLE_WEB_APP_URL || GOOGLE_WEB_APP_URL.trim() === "") {
+            showAlert("서버 URL이 설정되지 않았습니다.");
+            return;
+        } 
+        
+        const response = await fetch(GOOGLE_WEB_APP_URL, {
+            method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
+            body: JSON.stringify({ action: 'add', data: newEntry })
+        });
+        if (!response.ok) throw new Error("서버 에러");
+        await fetchLeaderboard(); 
+        document.getElementById('rank-registration-section').classList.add('hidden');
+        showAlert("🏆 명예의 전당에 성공적으로 등록되었습니다!");
+        
+    } catch (error) {
+        showAlert("통신 장애로 랭킹 등록에 실패했습니다.");
+    } finally {
+        btn.disabled = false; btn.textContent = '등록';
+    }
+});
+
+// ==========================================
+// 4. MATTER.JS PHYSICS & ENGINE SETUP
+// ==========================================
+const { Engine, World, Bodies, Composite, Events, Body, Vector, Runner } = Matter;
+const engine = Engine.create({ gravity: { y: 1.5 } });
+const world = engine.world;
+const runner = Runner.create();
+Runner.run(runner, engine);
+
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+
+// PC/모바일 간 게임 난이도 격차 해소를 위한 고정 논리 해상도 적용
+let width = 380; 
+let height = 570;
+canvas.width = width; 
+canvas.height = height;
+
+let ground, leftWall, rightWall;
+function initWalls() {
+    ground = Bodies.rectangle(width / 2, height + 40, width + 100, 100, { isStatic: true, friction: 0.1 });
+    leftWall = Bodies.rectangle(-45, height / 2, 100, height + 100, { isStatic: true, friction: 0.05 });
+    rightWall = Bodies.rectangle(width + 45, height / 2, 100, height + 100, { isStatic: true, friction: 0.05 });
+    Composite.add(world, [ground, leftWall, rightWall]);
+}
+initWalls();
+
+// ==========================================
+// 5. GAME STATE & GRAPHICS
+// ==========================================
+let score = 0;
+let highScore = parseInt(localStorage.getItem('cosmic_high_score')) || 0;
+document.getElementById('high-score').textContent = highScore;
+
+let currentTierIndex = 0;
+let nextTierIndex = 0;
+let isGameOver = false;
+let gameStarted = false;
+
+let holdX = 190;
+let lastDropTime = 0;
+const DROP_COOLDOWN = 500; 
+const DEADLINE_Y = 110;
+let deadlineTriggeredTime = null;
+
+const nextCanvas = document.getElementById('next-canvas');
+const nextCtx = nextCanvas.getContext('2d');
+
+function updateScore(addScore) {
+    score += addScore;
+    document.getElementById('score').textContent = score;
+    if (score > highScore) {
+        highScore = score;
+        document.getElementById('high-score').textContent = highScore;
+        localStorage.setItem('cosmic_high_score', highScore);
+    }
+}
+
+function prepareNextPlanets() {
+    currentTierIndex = nextTierIndex;
+    nextTierIndex = Math.floor(Math.random() * 4);
+    document.getElementById('next-name').textContent = PLANET_TIERS[nextTierIndex].name;
+    nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+    nextCtx.save(); nextCtx.translate(18, 18);
+    drawPlanetVisual(nextCtx, 0, 0, 11, PLANET_TIERS[nextTierIndex], 0);
+    nextCtx.restore();
+}
+nextTierIndex = Math.floor(Math.random() * 4);
+prepareNextPlanets();
+
+let particles = [];
+function createMergeParticles(x, y, color) {
+    for (let i = 0; i < 20; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 5 + 2;
+        particles.push({
+            x: x, y: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            radius: Math.random() * 3 + 2, color: color, alpha: 1, decay: Math.random() * 0.02 + 0.02
+        });
+    }
+}
+
+function drawPlanetVisual(c, x, y, r, tier, angle) {
+    if (!r) return;
+    c.save(); c.translate(x, y); c.rotate(angle);
+
+    if (tier.glow) {
+        const glowGrad = c.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 1.4);
+        glowGrad.addColorStop(0, 'rgba(232, 67, 21, 0.6)');
+        glowGrad.addColorStop(0.5, 'rgba(251, 192, 45, 0.3)');
+        glowGrad.addColorStop(1, 'rgba(251, 192, 45, 0)');
+        c.fillStyle = glowGrad; c.beginPath(); c.arc(0, 0, r * 1.5, 0, Math.PI * 2); c.fill();
+    }
+
+    if (tier.ring) {
+        c.save(); c.scale(1.8, 0.4); c.rotate(-0.1);
+        c.strokeStyle = "rgba(226, 191, 125, 0.45)"; c.lineWidth = 14; c.beginPath(); c.arc(0, 0, r * 0.75, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = "rgba(255, 235, 196, 0.75)"; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, r * 0.8, 0, Math.PI * 2); c.stroke();
+        c.restore();
+    }
+
+    const baseGrad = c.createRadialGradient(-r*0.2, -r*0.2, r*0.1, 0, 0, r);
+    baseGrad.addColorStop(0, tier.stroke); baseGrad.addColorStop(0.3, tier.color); baseGrad.addColorStop(1, tier.coreColor);
+    c.fillStyle = baseGrad; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+
+    c.lineWidth = 1.5;
+    if (tier.name === "세레스") {
+        c.fillStyle = "rgba(0,0,0,0.15)";
+        c.beginPath(); c.arc(-r*0.4, -r*0.1, r*0.2, 0, Math.PI*2); c.fill();
+        c.beginPath(); c.arc(r*0.3, r*0.3, r*0.15, 0, Math.PI*2); c.fill();
+    } else if (tier.name === "명왕성") {
+        c.fillStyle = "rgba(255,255,255,0.4)";
+        c.beginPath(); c.moveTo(0, r*0.3); c.bezierCurveTo(-r*0.4, -r*0.1, -r*0.5, r*0.4, 0, r*0.7); c.bezierCurveTo(r*0.5, r*0.4, r*0.4, -r*0.1, 0, r*0.3); c.fill();
+    } else if (tier.name === "수성") {
+        c.strokeStyle = "rgba(0,0,0,0.2)";
+        c.beginPath(); c.arc(-r*0.2, r*0.2, r*0.3, 0, Math.PI*2); c.stroke();
+        c.beginPath(); c.arc(r*0.4, -r*0.3, r*0.2, 0, Math.PI*2); c.stroke();
+    } else if (tier.name === "화성") {
+        c.fillStyle = "rgba(255,255,255,0.7)";
+        c.beginPath(); c.arc(0, -r*0.9, r*0.2, 0, Math.PI, false); c.fill();
+        c.fillStyle = "rgba(0,0,0,0.15)"; c.beginPath(); c.ellipse(-r*0.3, r*0.1, r*0.3, r*0.15, Math.PI/6, 0, Math.PI*2); c.fill();
+    } else if (tier.name === "금성") {
+        c.strokeStyle = "rgba(255,255,255,0.2)"; c.lineWidth = 3;
+        c.beginPath(); c.arc(0, -r*0.2, r*0.9, 0.2, Math.PI-0.2); c.stroke();
+        c.beginPath(); c.arc(0, r*0.4, r*0.8, 0.5, Math.PI-0.5); c.stroke();
+    } else if (tier.name === "지구") {
+        c.fillStyle = "rgba(76, 175, 80, 0.6)"; c.beginPath(); c.ellipse(-r*0.3, -r*0.2, r*0.4, r*0.3, 0.5, 0, Math.PI*2); c.ellipse(r*0.3, r*0.3, r*0.3, r*0.4, -0.3, 0, Math.PI*2); c.fill();
+        c.strokeStyle = "rgba(255,255,255,0.5)"; c.lineWidth = 4; c.beginPath(); c.arc(-r*0.1, -r*0.1, r*0.7, 0.3, Math.PI*0.8); c.stroke();
+    } else if (tier.name === "해왕성") {
+        c.fillStyle = "rgba(10, 20, 60, 0.4)"; c.beginPath(); c.arc(r*0.3, r*0.1, r*0.25, 0, Math.PI*2); c.fill();
+        c.strokeStyle = "rgba(255,255,255,0.15)"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, r*0.9, 0, Math.PI*2); c.stroke();
+    } else if (tier.name === "천왕성") {
+        c.strokeStyle = "rgba(255,255,255,0.2)"; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 0, r*0.2, r*0.95, 0, 0, Math.PI*2); c.stroke();
+    } else if (tier.name === "토성") {
+        c.fillStyle = "rgba(255, 255, 255, 0.15)"; c.fillRect(-r, -r*0.3, r*2, r*0.15); c.fillRect(-r, r*0.1, r*2, r*0.1);
+    } else if (tier.name === "목성") {
+        c.fillStyle = "rgba(110, 50, 20, 0.3)"; c.fillRect(-r, -r*0.4, r*2, r*0.25); c.fillRect(-r, r*0.1, r*2, r*0.2);
+        c.fillStyle = "rgba(180, 40, 20, 0.85)"; c.beginPath(); c.ellipse(r*0.4, r*0.2, r*0.2, r*0.12, 0, 0, Math.PI*2); c.fill();
+    } else if (tier.name === "태양") {
+        c.fillStyle = "rgba(255, 235, 59, 0.8)";
+        for (let i = 0; i < 5; i++) {
+            const pa = (i / 5) * Math.PI * 2; c.beginPath(); c.arc(Math.cos(pa)*r*0.5, Math.sin(pa)*r*0.5, r*0.15, 0, Math.PI*2); c.fill();
+        }
+    }
+
+    if (tier.ring) {
+        c.save(); c.scale(1.8, 0.4); c.rotate(-0.1);
+        c.strokeStyle = "rgba(255, 235, 196, 0.75)"; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, r * 0.8, 0, Math.PI); c.stroke();
+        c.restore();
+    }
+
+    const shine = c.createLinearGradient(-r, -r, r, r);
+    shine.addColorStop(0, "rgba(255,255,255,0.2)"); shine.addColorStop(0.5, "rgba(255,255,255,0)"); shine.addColorStop(1, "rgba(0,0,0,0.4)");
+    c.fillStyle = shine; c.beginPath(); c.arc(0, 0, r, 0, Math.PI*2); c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.15)"; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, r, 0, Math.PI*2); c.stroke();
+    c.restore();
+}
+
+const starBg = [];
+for (let i = 0; i < 60; i++) {
+    starBg.push({ x: Math.random(), y: Math.random(), size: Math.random() * 1.5 + 0.5, twinkleRate: Math.random() * 0.02 + 0.005, twinkleSeed: Math.random() * Math.PI });
+}
+
+function draw() {
+    if (!width || !height) return;
+    ctx.clearRect(0, 0, width, height);
+
+    const bgGrad = ctx.createRadialGradient(width/2, height*0.7, 10, width/2, height/2, width*1.2);
+    bgGrad.addColorStop(0, '#100c2a'); bgGrad.addColorStop(0.6, '#080516'); bgGrad.addColorStop(1, '#020108');
+    ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, width, height);
+
+    starBg.forEach(star => {
+        const x = star.x * width; const y = star.y * height;
+        star.twinkleSeed += star.twinkleRate;
+        const alpha = 0.3 + Math.abs(Math.sin(star.twinkleSeed)) * 0.7;
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+        ctx.beginPath(); ctx.arc(x, y, star.size, 0, Math.PI * 2); ctx.fill();
+    });
+
+    ctx.save(); ctx.strokeStyle = "rgba(239, 68, 68, 0.4)"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(0, DEADLINE_Y); ctx.lineTo(width, DEADLINE_Y); ctx.stroke(); ctx.restore();
+
+    if (deadlineTriggeredTime !== null) {
+        const timeElapsed = Date.now() - deadlineTriggeredTime;
+        const pulse = Math.abs(Math.sin(timeElapsed / 150));
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.1 + pulse * 0.15})`; ctx.fillRect(0, 0, width, DEADLINE_Y);
+        ctx.fillStyle = "rgba(239, 68, 68, 0.9)"; ctx.font = "bold 11px Orbitron"; ctx.textAlign = "center";
+        ctx.fillText("COLLAPSE WARNING", width / 2, DEADLINE_Y - 12);
+    }
+
+    if (gameStarted && !isGameOver) {
+        const currentRadius = PLANET_TIERS[currentTierIndex].radius;
+        const limitLeft = currentRadius + 8; const limitRight = width - currentRadius - 8;
+        const currentX = Math.max(limitLeft, Math.min(limitRight, holdX));
+        drawPlanetVisual(ctx, currentX, 55, currentRadius, PLANET_TIERS[currentTierIndex], 0);
+
+        ctx.save(); ctx.strokeStyle = "rgba(147, 51, 234, 0.25)"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(currentX, 80); ctx.lineTo(currentX, height); ctx.stroke(); ctx.restore();
+    }
+
+    const bodies = Composite.allBodies(world);
+    let warningActiveThisFrame = false;
+
+    bodies.forEach(body => {
+        if (body.isPlanet) {
+            const r = body.radius || body.circleRadius;
+            drawPlanetVisual(ctx, body.position.x, body.position.y, r, PLANET_TIERS[body.tier], body.angle);
+            if (body.position.y - r < DEADLINE_Y) {
+                if (body.position.y > 100 + r) warningActiveThisFrame = true;
+            }
+        }
+    });
+
+    if (warningActiveThisFrame && !isGameOver && gameStarted) {
+        if (deadlineTriggeredTime === null) deadlineTriggeredTime = Date.now();
+        else if (Date.now() - deadlineTriggeredTime > 3000) triggerGameOver();
+    } else {
+        deadlineTriggeredTime = null;
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.alpha -= p.decay;
+        if (p.alpha <= 0) { particles.splice(i, 1); continue; }
+        ctx.fillStyle = p.color; ctx.save(); ctx.globalAlpha = p.alpha;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * p.alpha, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+
+    requestAnimationFrame(draw);
+}
+
+// ==========================================
+// 6. PHYSICS TIMELINE MERGE PROCESSOR
+// ==========================================
+let mergesToProcess = [];
+
+Events.on(engine, 'afterUpdate', () => {
+    if (mergesToProcess.length > 0) {
+        mergesToProcess.forEach(merge => {
+            const { bodyA, bodyB, tier } = merge;
+            if (Composite.allBodies(world).includes(bodyA) && Composite.allBodies(world).includes(bodyB)) {
+                Composite.remove(world, bodyA); Composite.remove(world, bodyB);
+
+                const midX = (bodyA.position.x + bodyB.position.x) / 2;
+                const midY = (bodyA.position.y + bodyB.position.y) / 2;
+                const nextTier = tier + 1;
+
+                updateScore(PLANET_TIERS[nextTier].score);
+                audio.playMerge(nextTier);
+                createMergeParticles(midX, midY, PLANET_TIERS[tier].color);
+
+                // 태양 생성 모달 안내문 제거, 끊김 없이 계속 플레이 되도록 조치
+                const mergedPlanet = createPlanet(midX, midY, nextTier);
+                Composite.add(world, mergedPlanet);
+            }
+        });
+        mergesToProcess = [];
+    }
+});
+
+function createPlanet(x, y, tier) {
+    const data = PLANET_TIERS[tier];
+    const planet = Bodies.circle(x, y, data.radius, { restitution: 0.25, friction: 0.1, density: 0.001 * (tier + 1), render: { visible: false } });
+    planet.tier = tier; planet.radius = data.radius; planet.isPlanet = true;
+    return planet;
+}
+
+Events.on(engine, 'collisionStart', (event) => {
+    const pairs = event.pairs;
+    for (let i = 0; i < pairs.length; i++) {
+        const pair = pairs[i]; const bodyA = pair.bodyA; const bodyB = pair.bodyB;
+        if (bodyA.isPlanet && bodyB.isPlanet && bodyA.tier === bodyB.tier && !bodyA.toDelete && !bodyB.toDelete) {
+            if (bodyA.tier === PLANET_TIERS.length - 1) {
+                bodyA.toDelete = true; bodyB.toDelete = true;
+                mergesToProcess.push({ bodyA, bodyB, tier: bodyA.tier });
+                continue;
+            }
+            bodyA.toDelete = true; bodyB.toDelete = true;
+            mergesToProcess.push({ bodyA, bodyB, tier: bodyA.tier });
+        }
+    }
+});
+
+// ==========================================
+// 7. CONTROLS
+// ==========================================
+function dropCurrentPlanet() {
+    if (isGameOver || !gameStarted) return;
+    const now = Date.now();
+    if (now - lastDropTime < DROP_COOLDOWN) return;
+
+    const currentRadius = PLANET_TIERS[currentTierIndex].radius;
+    const limitLeft = currentRadius + 8; const limitRight = width - currentRadius - 8;
+    const spawnX = Math.max(limitLeft, Math.min(limitRight, holdX));
+
+    const planet = createPlanet(spawnX, 85, currentTierIndex);
+    Composite.add(world, planet);
+    audio.playDrop(); lastDropTime = now;
+
+    const guide = document.getElementById('tap-guide');
+    if (guide) guide.style.opacity = '0';
+    prepareNextPlanets();
+}
+
+canvas.addEventListener('mousemove', (e) => { const rect = canvas.getBoundingClientRect(); holdX = ((e.clientX - rect.left) / rect.width) * width; });
+canvas.addEventListener('mousedown', (e) => { const rect = canvas.getBoundingClientRect(); holdX = ((e.clientX - rect.left) / rect.width) * width; });
+canvas.addEventListener('mouseup', (e) => { const rect = canvas.getBoundingClientRect(); holdX = ((e.clientX - rect.left) / rect.width) * width; dropCurrentPlanet(); });
+canvas.addEventListener('touchstart', (e) => { if (e.touches.length === 0) return; const rect = canvas.getBoundingClientRect(); holdX = ((e.touches[0].clientX - rect.left) / rect.width) * width; });
+canvas.addEventListener('touchmove', (e) => { if (e.touches.length === 0) return; const rect = canvas.getBoundingClientRect(); holdX = ((e.touches[0].clientX - rect.left) / rect.width) * width; });
+canvas.addEventListener('touchend', (e) => { dropCurrentPlanet(); });
+
+// ==========================================
+// 8. MODALS & GAME FLOW
+// ==========================================
+const startModal = document.getElementById('start-modal');
+const gameoverModal = document.getElementById('gameover-modal');
+
+document.getElementById('play-btn').addEventListener('click', () => {
+    audio.init();
+    startModal.classList.add('hidden');
+    gameStarted = true;
+    draw();
+});
+
+document.getElementById('guide-btn').addEventListener('click', () => {
+    startModal.classList.remove('hidden');
+});
+
+function restartGame() {
+    const planetBodies = Composite.allBodies(world).filter(b => b.isPlanet);
+    planetBodies.forEach(b => Composite.remove(world, b));
+    
+    score = 0; document.getElementById('score').textContent = "0";
+    isGameOver = false; deadlineTriggeredTime = null;
+    
+    prepareNextPlanets();
+    gameoverModal.classList.add('hidden');
+    
+    // 점수 등록 폼 리셋
+    document.getElementById('rank-registration-section').classList.remove('hidden');
+    document.getElementById('input-nickname').value = '';
+}
+
+document.getElementById('restart-btn').addEventListener('click', restartGame);
+document.getElementById('btn-back-to-home').addEventListener('click', () => {
+    restartGame();
+    gameStarted = false;
+    startModal.classList.remove('hidden');
+});
+
+function triggerGameOver() {
+    isGameOver = true;
+    audio.playGameOver();
+    document.getElementById('final-score').textContent = score;
+    gameoverModal.classList.remove('hidden');
+}
+
+document.getElementById('btn-admin-login')?.addEventListener('click', () => {
+    const adminModal = document.getElementById('modal-admin');
+    const adminPw = document.getElementById('input-admin-pw');
+    if (adminModal) adminModal.classList.remove('hidden');
+    if (adminPw) {
+        adminPw.value = '';
+        adminPw.focus();
+    }
+});
+
+document.getElementById('btn-admin-cancel')?.addEventListener('click', () => {
+    const adminModal = document.getElementById('modal-admin');
+    if (adminModal) adminModal.classList.add('hidden');
+});
+
+document.getElementById('btn-admin-confirm')?.addEventListener('click', () => {
+    const adminPw = document.getElementById('input-admin-pw');
+    if (adminPw && adminPw.value === ADMIN_PASSWORD) {
+        isAdminMode = true;
+        const adminModal = document.getElementById('modal-admin');
+        if (adminModal) adminModal.classList.add('hidden');
+        showAlert("관리자 모드가 활성화되었습니다. 랭킹 삭제가 가능합니다.");
+        renderLeaderboard(); 
+    } else {
+        showAlert("비밀번호가 일치하지 않습니다."); 
+    }
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+    startDatabaseSync();
+});
+</script>
+</body>
+</html>
